@@ -1,9 +1,23 @@
 (() => {
 	'use strict';
 
-	const LIMIT = 5;
+	const LIMIT = 10;
 	const HIDE_CLASS = 'yt-limit-hide';
 	const STYLE_ID = 'yt-limit-style';
+
+	// Gather every matching container so each section can be limited independently.
+	function collectContainers(selectors) {
+		const seen = new Set();
+		const containers = [];
+		selectors.forEach((selector) => {
+			document.querySelectorAll(selector).forEach((node) => {
+				if (!(node instanceof HTMLElement) || seen.has(node)) return;
+				seen.add(node);
+				containers.push(node);
+			});
+		});
+		return containers;
+	}
 
 	// Inject strong CSS to ensure hidden elements stay hidden against inline styles
 	function ensureStyle() {
@@ -20,11 +34,16 @@
 	function countsAsRec(node) {
 		if (!(node instanceof HTMLElement)) return false;
 		// Skip ads/promotions if they sneak in
-		if (node.querySelector('ytd-ad-slot-renderer,ytd-promoted-sparkles-web-renderer')) return false;
+		if (node.querySelector('ytd-ad-slot-renderer,ytd-promoted-sparkles-web-renderer,ytd-rich-section-renderer')) return false;
 		return true;
 	}
 
-	// Limit items found under a container by the provided item selectors
+	/**
+	 * Limits the number of visible items under a container.
+	 * @param {HTMLElement} container - The container element to search within.
+	 * @param {string[]} itemSelectors - An array of CSS selectors to identify items.
+	 * @param {number} limit - The maximum number of items to show.
+	 */
 	function limitUnder(container, itemSelectors, limit) {
 		if (!container) return;
 
@@ -35,8 +54,8 @@
 				// Not counted, but leave it visible (or hidden if YT hides it)
 				return;
 			}
-			visibleCount++;
-			if (visibleCount > limit) {
+
+			if (visibleCount >= limit) {
 				node.classList.add(HIDE_CLASS);
 				// Also collapse any spacer/margins
 				node.style.margin = '0';
@@ -46,6 +65,8 @@
 				node.style.removeProperty('margin');
 				node.style.removeProperty('padding');
 			}
+
+			visibleCount++;
 		});
 	}
 
@@ -57,29 +78,30 @@
 		// Typical selectors:
 		// - #secondary #items > ytd-compact-video-renderer
 		// - also radio/playlist/movie renderers
-		const watchSidebarContainer =
-			document.querySelector('#secondary #items') ||
-			document.querySelector('ytd-watch-flexy #secondary #items');
-		if (watchSidebarContainer) {
-			limitUnder(
-				watchSidebarContainer,
-				[
-					'ytd-compact-video-renderer',
-					'ytd-compact-radio-renderer',
-					'ytd-compact-playlist-renderer',
-					'ytd-compact-movie-renderer',
-					'ytd-compact-channel-renderer'
-				],
-				LIMIT
-			);
-		}
+		// const watchSidebarContainer =
+		// 	document.querySelector('#secondary #items') ||
+		// 	document.querySelector('ytd-watch-flexy #secondary #items');
+		// if (watchSidebarContainer) {
+		// 	limitUnder(
+		// 		watchSidebarContainer,
+		// 		[
+		// 			'ytd-compact-video-renderer',
+		// 			'ytd-compact-radio-renderer',
+		// 			'ytd-compact-playlist-renderer',
+		// 			'ytd-compact-movie-renderer',
+		// 			'ytd-compact-channel-renderer'
+		// 		],
+		// 		LIMIT
+		// 	);
+		// }
 
 		// 2) Home page: rich grid
 		// ytd-rich-grid-renderer > #contents contains rich items (sometimes nested in rows)
-		const homeContainers = [
-			document.querySelector('ytd-rich-grid-renderer #contents'),
-			document.querySelector('ytd-browse[page-subtype="home"] #contents')
-		].filter(Boolean);
+		const homeContainers = collectContainers([
+			'ytd-rich-grid-renderer #contents',
+			'ytd-rich-section-renderer #contents',
+			'ytd-browse[page-subtype="home"] #contents'
+		]);
 
 		homeContainers.forEach((container) => {
 			limitUnder(
@@ -94,18 +116,18 @@
 		});
 
 		// 3) Browse/feeds shelves (occasionally used in other pages)
-		const shelfContainers = document.querySelectorAll('ytd-item-section-renderer #contents');
-		shelfContainers.forEach((container) => {
-			limitUnder(
-				container,
-				[
-					'ytd-compact-video-renderer',
-					'ytd-video-renderer',
-					'ytd-grid-video-renderer'
-				],
-				LIMIT
-			);
-		});
+		// const shelfContainers = document.querySelectorAll('ytd-item-section-renderer #contents');
+		// shelfContainers.forEach((container) => {
+		// 	limitUnder(
+		// 		container,
+		// 		[
+		// 			'ytd-compact-video-renderer',
+		// 			'ytd-video-renderer',
+		// 			'ytd-grid-video-renderer'
+		// 		],
+		// 		LIMIT
+		// 	);
+		// });
 	}
 
 	// Debounced scheduler to avoid thrashing
